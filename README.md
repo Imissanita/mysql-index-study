@@ -1,57 +1,51 @@
-# When does a MySQL index help?
+# MySQL index study
 
-Five small experiments on 360,775 real Nepal customs records. An index is usually added to make queries
-faster, but it can also do nothing or make them slower.
+Does adding an index always make a query faster? This project tests it on 360,775 Nepal customs records.
+
+Short answer: no. It depends on how many rows the query needs.
 
 ![Time with and without the index](results/selectivity.png)
 
-## Results
+## What came out
 
-**1. An index helps when few rows match.** The query adds up the value for one country. For Senegal (34 rows) the
-index was about 70 times faster. For the United States (5% of the table) it was 1.8 times faster. For China (12%)
-and India (16%) it was **slower** than reading the whole table. The two lines cross at around 10%.
-MySQL still chose the index for China and India, so its choice was not the fastest one here.
+The query adds up the import and export value for one country.
 
-**2. Column order matters.** An index on `(fy, hs8)` works for a query on both columns, but not for one on `hs8` alone.
+- Senegal has only 34 rows, and the index was about 70 times faster.
+- India has 16% of the rows, and the index was slower (86 ms) than reading the full table (59 ms).
+- The change happens at around 10% of the table.
+- MySQL picked the index for India anyway, so it does not always pick the fastest way.
+- An index on (partner, value) solved it. The India query went down to 9 ms.
 
-| Query | Index | Rows read | Time (ms) |
-|---|---|---|---|
-| fy and hs8 | none | 360,778 | 47.8 |
-| fy and hs8 | (fy, hs8) | 2 | 0.1 |
-| only hs8 | (fy, hs8) | 360,778 | 51.9 |
-| only hs8 | (hs8, fy) | 18 | 0.2 |
+Some other things tested:
 
-**3. A covering index fixes the India problem.** With `(partner, value)` MySQL never needs the table itself.
-The India query took 9.3 ms, against 81.9 ms with `(partner)` and 60.0 ms with no index.
+| Test | Without a useful index | With a useful index |
+|---|---|---|
+| Search by year and product code | 47.8 ms | 0.1 ms |
+| Search by product code only | 51.9 ms with (fy, hs8) | 0.2 ms with (hs8, fy) |
+| Product codes starting with 2710 | 55.2 ms with LEFT() | 1.6 ms with LIKE |
 
-**4. A function hides the column from the index.** `LEFT(hs8, 4) = '2710'` read all 360,778 rows (55.2 ms).
-`hs8 LIKE '2710%'` gives the same answer from 1,116 rows (1.6 ms).
+Indexes also have a cost. Adding 50,000 rows took 0.76 s with no index and 1.39 s with five.
 
-**5. Every index makes inserts slower.** For 50,000 new rows:
+All the numbers are in the `results` folder.
 
-| Indexes | Time (s) | Slower | Size (MB) |
-|---|---|---|---|
-| 0 | 0.76 | | 4.5 |
-| 1 | 0.83 | 9% | 7.0 |
-| 3 | 1.15 | 51% | 10.1 |
-| 5 | 1.39 | 82% | 13.1 |
+## Run it
 
-## How to run
+1. Download `nepal_fts_records.csv.gz` from https://doi.org/10.17632/89cjvbr8hx.1 and put it in `data`
+2. Start MySQL. If it has a password, copy `.env.example` to `.env` and add it
+3. Run:
 
-Download `nepal_fts_records.csv.gz` from https://doi.org/10.17632/89cjvbr8hx.1 (Khatiwada, 2026, CC BY 4.0) and put
-it in `data`. Start MySQL, then:
+```
+pip install -r requirements.txt
+python load.py
+python experiments.py
+python chart.py
+```
 
-    pip install -r requirements.txt
-    python load.py
-    python experiments.py
-    python chart.py
+`python -m pytest` runs the tests.
 
-If MySQL has a password, copy `.env.example` to `.env` and write it there. Tests: `python -m pytest`
+## Good to know
 
-## Method and limits
+Times are the median of 15 runs on MySQL 8.0, on a small cloud machine with the full table in memory. They will be
+different on another computer, and the 10% point can move too. Only one kind of query was tested.
 
-- Each time is the median of 15 runs in mixed order, after 2 warm-up runs. Inserts use 5 runs.
-- "Rows read" is counted by MySQL, so it does not depend on the computer. The times do.
-- Measured on MySQL 8.0 with default settings, on a 2-core cloud machine. The whole table was in memory. On a slow disk
-  or with a bigger table, the crossing point would move.
-- Only one simple type of query was tested, with one user at a time.
+Data: Bishal Khatiwada, Harmonised Nepal Customs Trade Records, 2026 (CC BY 4.0).
