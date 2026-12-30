@@ -1,0 +1,6 @@
+pandas
+pymysql
+cryptography
+python-dotenv
+matplotlib
+pytest

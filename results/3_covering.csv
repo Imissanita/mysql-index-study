@@ -1,0 +1,4 @@
+case,index_used,index_only,rows_read,ms
+no index,none (full scan),False,360778,60.004590000005464
+index (partner),idx_partner,False,56224,81.94454099998438
+"index (partner, value)",idx_partner_value,True,56224,9.298100999984626

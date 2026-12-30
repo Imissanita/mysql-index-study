@@ -1,0 +1,3 @@
+case,index_used,index_only,rows_read,ms
+"LEFT(hs8, 4) = '2710'",none (full scan),False,360778,55.2344840000103
+hs8 LIKE '2710%',idx_hs8,False,1116,1.6229659999851265

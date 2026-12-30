@@ -1,0 +1,5 @@
+case,index_used,index_only,rows_read,ms
+"fy and hs8, no index",none (full scan),False,360778,47.77167899999313
+"fy and hs8, index (fy, hs8)",idx_fy_hs8,False,2,0.1286739999954989
+"only hs8, index (fy, hs8)",none (full scan),False,360778,51.86554400000887
+"only hs8, index (hs8, fy)",idx_hs8_fy,False,18,0.14641100000289953
