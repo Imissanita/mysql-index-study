@@ -26,7 +26,7 @@ Some other things tested:
 
 Indexes also have a cost. Adding 50,000 rows took 0.76 s with no index and 1.39 s with five.
 
-All the numbers are in the `results` folder.
+All the numbers are in the `results` folder. The web page is in `site`.
 
 ## Run it
 

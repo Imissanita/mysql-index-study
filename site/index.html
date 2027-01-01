@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Does an index always make MySQL faster?</title>
+<meta name="description" content="Five small MySQL index experiments on 360,775 Nepal customs records.">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef3f5; color: #17262e; font: 1.1rem/1.6 "Trebuchet MS", Verdana, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1.15; margin: 0 0 1rem; }
+  h2 { margin: 2.75rem 0 .5rem; font-size: 1.5rem; }
+  a { color: #1f5f80; }
+  img { width: 100%; height: auto; background: #fff; }
+  #countries { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0; }
+  #countries button { font: inherit; font-size: 1rem; padding: .4rem .8rem; border: 2px solid #1f5f80; background: none; color: #1f5f80; cursor: pointer; }
+  #countries button[aria-pressed="true"] { background: #1f5f80; color: #fff; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #c4572e; outline-offset: 2px; }
+  .row { margin: .6rem 0; }
+  .track { background: #d8e3e8; height: 1.6rem; }
+  .fill { height: 100%; min-width: 2px; transition: width .25s; }
+  #index-fill { background: #1f5f80; }
+  #scan-fill { background: #c4572e; }
+  #result { font-weight: bold; min-height: 3.3rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .5rem .6rem .5rem 0; border-bottom: 1px solid #b8c8d0; vertical-align: top; }
+  @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Does an index always make MySQL faster?</h1>
+  <p>No. It depends on how many rows the query needs. This was tested on 360,775 Nepal customs records by adding up the trade
+    value for one country, with and without an index.</p>
+
+  <h2>Try a country</h2>
+  <div id="countries"></div>
+  <p id="result" role="status"></p>
+  <div class="row">Using the index: <span id="index-ms"></span><div class="track"><div class="fill" id="index-fill"></div></div></div>
+  <div class="row">Reading the whole table: <span id="scan-ms"></span><div class="track"><div class="fill" id="scan-fill"></div></div></div>
+
+  <h2>Where it changes</h2>
+  <img src="selectivity.png" width="1200" height="630" alt="Line chart. Time with the index grows as more rows match and passes the time for reading the whole table at about 10 percent.">
+  <p>MySQL still chose the index for China and India, even though reading the whole table was faster. An index on
+    (partner, value) fixed it, and the India query went down to 9 ms.</p>
+
+  <h2>Other tests</h2>
+  <table>
+    <tr><th>Test</th><th>Without a useful index</th><th>With one</th></tr>
+    <tr><td>Year and product code</td><td>47.8 ms</td><td>0.1 ms</td></tr>
+    <tr><td>Product code only</td><td>51.9 ms with (fy, hs8)</td><td>0.2 ms with (hs8, fy)</td></tr>
+    <tr><td>Codes starting with 2710</td><td>55.2 ms with LEFT()</td><td>1.6 ms with LIKE</td></tr>
+  </table>
+  <p>Indexes have a cost too. Adding 50,000 rows took 0.76 s with no index and 1.39 s with five.</p>
+
+  <h2>About</h2>
+  <p>Times are the median of 15 runs on MySQL 8.0, on a small cloud machine with the table in memory. They will be different on
+    another computer.</p>
+  <p><a href="https://github.com/Imissanita/mysql-index-study">Code on GitHub</a>. Data:
+    <a href="https://doi.org/10.17632/89cjvbr8hx.1">Harmonised Nepal Customs Trade Records</a>, Bishal Khatiwada, 2026 (CC BY 4.0).</p>
+  <p>Anita Dhanuk, <a href="https://www.anita-dhanuk.com.np/">portfolio</a></p>
+</main>
+<script>
+// country, rows, % of the table, ms with the index, ms reading the whole table
+const DATA = [["Senegal", 34, 0.01, 0.8, 57.7], ["Lebanon", 346, 0.1, 1.4, 58.9], ["New Zealand", 1804, 0.5, 3.8, 56.1], ["Bangladesh", 3821, 1.06, 7.9, 57.2], ["Australia", 7574, 2.1, 13.8, 56.6], ["Japan", 12787, 3.54, 22.9, 57.2], ["United States", 18732, 5.19, 33.6, 59.3], ["China", 42132, 11.68, 66.2, 57.9], ["India", 56223, 15.58, 85.7, 59.5]];
+const $ = id => document.getElementById(id);
+const longest = Math.max(...DATA.flatMap(d => [d[3], d[4]]));
+function show([name, rows, pct, index, scan], button) {
+  document.querySelectorAll('#countries button').forEach(b => b.setAttribute('aria-pressed', b === button));
+  $('index-ms').textContent = index + ' ms';
+  $('scan-ms').textContent = scan + ' ms';
+  $('index-fill').style.width = 100 * index / longest + '%';
+  $('scan-fill').style.width = 100 * scan / longest + '%';
+  const share = pct < 0.1 ? 'less than 0.1%' : pct.toFixed(1) + '%';
+  const verdict = index < scan ? `The index is ${(scan / index).toFixed(1)} times faster.`
+                               : `The index is slower by ${(index - scan).toFixed(0)} ms.`;
+  $('result').textContent = `${name} has ${rows.toLocaleString('en')} rows, ${share} of the table. ${verdict}`;
+}
+DATA.forEach(d => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = d[0];
+  button.addEventListener('click', () => show(d, button));
+  $('countries').append(button);
+});
+document.querySelector('#countries button:last-child').click();
+</script>
+</body>
+</html>
