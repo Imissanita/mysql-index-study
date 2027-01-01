@@ -1,5 +1,7 @@
 # MySQL index study
 
+Live page: https://mysql-index-study-site.vercel.app
+
 Does adding an index always make a query faster? This project tests it on 360,775 Nepal customs records.
 
 Short answer: no. It depends on how many rows the query needs.
